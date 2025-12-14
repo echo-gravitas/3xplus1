@@ -1,0 +1,22 @@
+[project]
+name = "3xplus1"
+version = "1.0.0"
+description = ""
+authors = [
+    {name = "Ralph Bolliger",email = "ralph.bolliger@me.com"}
+]
+readme = "README.md"
+requires-python = ">=3.12,<3.15"
+dependencies = [
+    "PySide6>=6.6",
+]
+
+[tool.poetry]
+packages = [{include = "3xplus1", from = "src"}]
+
+[tool.poetry.scripts]
+collatz = "3xplus1.app:main"
+
+[build-system]
+requires = ["poetry-core>=2.0.0,<3.0.0"]
+build-backend = "poetry.core.masonry.api"
