@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import List
 
 from PySide6 import QtCore, QtGui, QtWidgets
@@ -26,6 +27,8 @@ class CollatzView(QtWidgets.QGraphicsView):
         self._panning = False
         self._pan_start = QtCore.QPoint()
         self._zoom_factor = 1.0
+        self._show_numbers = True
+        self._use_log_scale = False
 
     def wheelEvent(self, event: QtGui.QWheelEvent) -> None:  # noqa: N802
         delta = event.angleDelta().y()
@@ -59,6 +62,12 @@ class CollatzView(QtWidgets.QGraphicsView):
         self.resetTransform()
         self._zoom_factor = 1.0
 
+    def set_show_numbers(self, enabled: bool) -> None:
+        self._show_numbers = enabled
+
+    def set_log_scale(self, enabled: bool) -> None:
+        self._use_log_scale = enabled
+
     def draw_sequence(self, sequence: List[int]) -> None:
         scene = self.scene()
         if scene is None:
@@ -75,16 +84,22 @@ class CollatzView(QtWidgets.QGraphicsView):
         width = max(300, view_size.width())
         height = max(240, view_size.height())
 
-        max_val = max(sequence)
+        raw_max_val = max(sequence)
+        if self._use_log_scale:
+            y_values = [math.log10(value) if value > 0 else 0 for value in sequence]
+        else:
+            y_values = sequence
+
+        max_val = max(y_values)
         usable_height = max(1, height - 2 * margin)
-        y_scale = usable_height / max(max_val, 1)
+        y_scale = usable_height / max(max_val, 1e-9)
 
         num_points = len(sequence)
         x_span = max(1, width - 2 * margin)
         x_step = x_span / max(1, num_points - 1)
 
         points: list[QtCore.QPointF] = []
-        for i, value in enumerate(sequence):
+        for i, value in enumerate(y_values):
             x = margin + i * x_step if num_points > 1 else width / 2
             y = height - margin - value * y_scale
             points.append(QtCore.QPointF(x, y))
@@ -120,11 +135,12 @@ class CollatzView(QtWidgets.QGraphicsView):
                 QtGui.QPen(QtCore.Qt.NoPen),
                 QtGui.QBrush(QtGui.QColor("#0ea5e9")),
             )
-            text_item = scene.addText(str(value), QtGui.QFont("Helvetica", 9))
-            text_item.setDefaultTextColor(QtGui.QColor("#e2e8f0"))
-            text_item.setPos(
-                point.x() - text_item.boundingRect().width() / 2, point.y() - 18
-            )
+            if self._show_numbers:
+                text_item = scene.addText(str(value), QtGui.QFont("Helvetica", 9))
+                text_item.setDefaultTextColor(QtGui.QColor("#e2e8f0"))
+                text_item.setPos(
+                    point.x() - text_item.boundingRect().width() / 2, point.y() - 18
+                )
 
         if points:
             start_pen = QtGui.QPen(QtGui.QColor("#0ea5e9"), 3)
@@ -135,7 +151,7 @@ class CollatzView(QtWidgets.QGraphicsView):
             scene.addEllipse(points[-1].x() - 6, points[-1].y() - 6, 12, 12, end_pen)
 
         max_text = scene.addText(
-            f"Max: {max_val}", QtGui.QFont("Helvetica", 11, QtGui.QFont.Bold)
+            f"Max: {raw_max_val}", QtGui.QFont("Helvetica", 11, QtGui.QFont.Bold)
         )
         max_text.setDefaultTextColor(QtGui.QColor("#94a3b8"))
         max_text.setPos(width - margin - max_text.boundingRect().width(), margin)
@@ -183,6 +199,14 @@ class CollatzWindow(QtWidgets.QMainWindow):
         delay_row.addWidget(self.delay_slider, stretch=1)
         self.delay_value = QtWidgets.QLabel("25 ms")
         delay_row.addWidget(self.delay_value)
+        self.show_numbers_checkbox = QtWidgets.QCheckBox("Nummern anzeigen")
+        self.show_numbers_checkbox.setChecked(True)
+        self.show_numbers_checkbox.toggled.connect(self._on_show_numbers_toggle)
+        delay_row.addWidget(self.show_numbers_checkbox)
+        self.log_scale_checkbox = QtWidgets.QCheckBox("Y-Achse log")
+        self.log_scale_checkbox.setChecked(False)
+        self.log_scale_checkbox.toggled.connect(self._on_log_scale_toggle)
+        delay_row.addWidget(self.log_scale_checkbox)
         layout.addLayout(delay_row)
 
         self.view = CollatzView()
@@ -221,6 +245,16 @@ class CollatzWindow(QtWidgets.QMainWindow):
         self.status_label.setText(
             f"Schritt: {steps} | Aktuell: {current} | Maximum: {peak} | Länge: {len(self.sequence)}"
         )
+
+    def _on_show_numbers_toggle(self, checked: bool) -> None:
+        self.view.set_show_numbers(checked)
+        if self.sequence:
+            self.view.draw_sequence(self.sequence)
+
+    def _on_log_scale_toggle(self, checked: bool) -> None:
+        self.view.set_log_scale(checked)
+        if self.sequence:
+            self.view.draw_sequence(self.sequence)
 
     def _tick(self) -> None:
         if not self.sequence:
