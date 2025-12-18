@@ -1,6 +1,6 @@
 [project]
 name = "3xplus1"
-version = "1.0.0"
+version = "1.1.0"
 description = ""
 authors = [
     {name = "Ralph Bolliger",email = "ralph.bolliger@me.com"}
